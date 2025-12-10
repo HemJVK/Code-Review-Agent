@@ -18,6 +18,7 @@ class GraphDefinition(BaseModel):
     nodes: List[NodeConfig]
     edges: List[EdgeConfig]
     start_node: str
+    max_steps: int = Field(default=50, description="Safety limit to prevent infinite loops")
 
 class RunRequest(BaseModel):
     graph_id: str

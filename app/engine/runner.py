@@ -35,9 +35,13 @@ class WorkflowRunner:
         """
         try:
             # Allow the condition string to access 'state' variable
-            return eval(condition, {"state": state})
+            # We use a limited global scope for slightly better safety, though eval is still risky
+            return bool(eval(condition, {"__builtins__": None}, {"state": state}))
         except Exception as e:
-            # If eval fails, assume false to prevent infinite loops or crashes
+            # We can't use async log here as this is a sync method,
+            # so we'll just return False and let the runner handle "no next node" or fallback.
+            # Ideally, we should log this failure.
+            print(f"Condition evaluation failed: {e}")
             return False
 
     def _get_next_node(self, current_node_id: str, state: dict) -> Optional[str]:
@@ -63,9 +67,9 @@ class WorkflowRunner:
         await self.log(f"Workflow started. Initial Node: {current_node_id}")
         update_run_state(self.run_id, state, "running")
 
-        # Safety mechanism: Prevent infinite loops (max 50 steps)
+        # Safety mechanism: Prevent infinite loops
         steps = 0
-        max_steps = 50 
+        max_steps = self.graph.max_steps
 
         while current_node_id and steps < max_steps:
             steps += 1
@@ -106,12 +110,13 @@ class WorkflowRunner:
                 current_node_id = next_node
                 
                 # Small sleep to make the WebSocket stream visible to human eyes
-                await asyncio.sleep(1) 
+                await asyncio.sleep(0.5)
             else:
                 await self.log(f"No outgoing edges for {current_node_id}. Workflow complete.")
                 current_node_id = None
 
         if steps >= max_steps:
-            await self.log("Terminated due to max step limit (possible infinite loop).")
-
-        update_run_state(self.run_id, state, "completed")
+            await self.log(f"Terminated due to max step limit ({max_steps}).")
+            update_run_state(self.run_id, state, "failed") # Or "terminated"
+        else:
+            update_run_state(self.run_id, state, "completed")
