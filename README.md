@@ -1,122 +1,125 @@
 # Mini Agent Workflow Engine
 
-A simplified backend engine for defining and executing agentic workflows using Python and FastAPI. This engine supports state management, conditional branching, looping, and tool integration (nodes).
+A lightweight, asynchronous backend engine for defining and executing agentic workflows. Built with **Python** and **FastAPI**.
 
-## Features
+This engine allows you to define workflows as graphs (Nodes & Edges), featuring shared state management, conditional branching, and looping capabilities. It is designed to be a simplified version of frameworks like LangGraph.
 
-- **Node-Edge Graph Architecture**: Define workflows as nodes (functions) and edges (transitions).
-- **Conditional Branching**: dynamically route execution based on state values.
-- **Looping**: Support for cyclic graphs (e.g., iterative improvement loops).
-- **Async Execution**: Powered by Python's `asyncio` and FastAPI's background tasks.
-- **WebSocket Logging**: Real-time streaming of execution logs.
-- **State Persistence**: In-memory storage for workflow states and history.
+## 🚀 Features
 
-## Project Structure
+- **Graph-based Execution:** Define workflows using JSON configuration (Nodes, Edges, Conditions).
+- **State Management:** A shared state dictionary flows between nodes, allowing complex data passing.
+- **Control Flow:**
+  - **Branching:** Conditional logic (e.g., `if score < 80 then retry`).
+  - **Looping:** Cyclic graphs are supported with automatic "max steps" protection.
+- **Async & Non-blocking:** Workflows run in background tasks, keeping the API responsive.
+- **Concurrency:** Handles multiple simultaneous workflow runs without state collision.
+- **Observability:**
+  - Real-time status polling.
+  - WebSocket endpoint for live log streaming (optional).
 
-```
+## 📂 Project Structure
+
+```text
 agent_engine/
 ├── app/
-│   ├── main.py                 # FastAPI entry point
-│   ├── api.py                  # API Route handlers
-│   ├── models.py               # Pydantic models for API and State
-│   ├── state_store.py          # In-memory storage
-│   ├── log_manager.py          # WebSocket log streaming
+│   ├── main.py           # FastAPI Entry point
+│   ├── api.py            # REST API Routes & WebSocket handlers
+│   ├── models.py         # Pydantic Models for API & State
+│   ├── state_store.py    # In-memory database (State & Logs)
+│   ├── log_manager.py    # WebSocket Log Manager
 │   ├── engine/
-│   │   ├── graph.py            # Graph definition logic (unused placeholder)
-│   │   ├── runner.py           # Async Engine to execute graph
-│   │   └── registry.py         # Decorator/Registry for tools
+│   │   ├── runner.py     # Core Workflow Execution Engine
+│   │   └── registry.py   # Tool/Node Function Registry
 │   └── workflows/
-│       ├── code_review.py      # Implementation of "Option A: Code Review"
-│       └── graph_config.py     # Graph structure definition for Code Review
-└── tests/
-    └── test_e2e.py             # End-to-end integration tests
+│       └── code_review.py # Example: Code Review Agent Logic
+├── test_suite.py         # Automated integration tests
+├── requirements.txt      # Python dependencies
+└── README.md             # Project documentation
 ```
 
-## Setup and Installation
+## 🛠️ Installation & Run
 
-1.  **Prerequisites**: Python 3.9+
-2.  **Install Dependencies**:
-    ```bash
-    pip install fastapi uvicorn httpx
-    # For testing
-    pip install pytest
-    ```
+### Install Dependencies
 
-## Running the Engine
-
-1.  Start the server:
-    ```bash
-    uvicorn app.main:app --reload
-    ```
-2.  The API will be available at `http://127.0.0.1:8000`.
-3.  Interactive API docs (Swagger UI) are at `http://127.0.0.1:8000/docs`.
-
-## Usage Guide
-
-### 1. Default "Code Review" Workflow
-
-The system pre-loads a default "Code Review" workflow (Graph ID: `default-code-review`) on startup. This workflow mocks a process of:
-1.  Extracting functions from code.
-2.  Checking complexity.
-3.  Detecting issues.
-4.  Looping to "suggest improvements" until a quality score of 80 is reached.
-5.  Finalizing the review.
-
-**To run it:**
-
-Send a POST request to `/graph/run`:
-```json
-POST /graph/run
-{
-  "graph_id": "default-code-review",
-  "initial_state": {
-    "code": "def hello():\n  print('world')\n  # TODO: refactor",
-    "quality_score": 0
-  }
-}
+```bash
+pip install fastapi uvicorn requests websockets
 ```
 
-### 2. Creating Custom Graphs
+### Start the Server
 
-You can define your own graphs by POSTing to `/graph/create`.
+```bash
+uvicorn app.main:app --reload
+```
 
-**Nodes**: Must match functions registered with `@register_node` (see `app/workflows/code_review.py` for examples).
+The server will start at `http://127.0.0.1:8000`.
 
-**Edges**:
-- `source`: ID of the start node.
-- `target`: ID of the destination node.
-- `condition` (Optional): A Python expression string that evaluates to True/False. It can access the `state` variable. Example: `"state['score'] > 5"`.
+### Run the Test Suite
+Open a separate terminal and run:
 
-**Example Payload**:
+```bash
+python test_suite.py
+```
+
+This will verify infinite loop protection, error handling, and concurrency.
+
+## 📡 API Endpoints
+
+### 1. Create a Graph
+
+`POST /graph/create`
+Defines the structure of nodes and edges.
+
+**Body:**
+
 ```json
 {
-  "start_node": "node_a",
+  "start_node": "extract",
   "nodes": [
-    {"id": "node_a", "function_name": "my_function_a"},
-    {"id": "node_b", "function_name": "my_function_b"}
+    { "id": "extract", "function_name": "extract_functions" },
+    { "id": "analyze", "function_name": "check_complexity" }
   ],
   "edges": [
-    {"source": "node_a", "target": "node_b", "condition": "state['value'] > 10"}
-  ],
-  "max_steps": 50
+    { "source": "extract", "target": "analyze" }
+  ]
 }
 ```
 
-### 3. Monitoring
+**Returns:** `{ "graph_id": "..." }`
 
-- **Poll Status**: GET `/graph/state/{run_id}` to see the current state and logs.
-- **Real-time Logs**: Connect via WebSocket to `/ws/logs/{run_id}`.
+### 2. Run a Workflow
 
-## API Endpoints
+`POST /graph/run`
+Triggers the execution in the background.
 
-- `POST /graph/create`: Create a new workflow definition.
-- `POST /graph/run`: Start a workflow execution.
-- `GET /graph/state/{run_id}`: Get the status and state of a run.
-- `WS /ws/logs/{run_id}`: WebSocket for streaming logs.
+**Body:**
 
-## Testing
-
-Run the end-to-end tests to verify the engine and the code review workflow:
-```bash
-PYTHONPATH=. pytest tests/test_e2e.py
+```json
+{
+  "graph_id": "<YOUR_GRAPH_ID>",
+  "initial_state": { "code": "def hello(): pass" }
+}
 ```
+
+**Returns:** `{ "run_id": "...", "status": "queued" }`
+
+### 3. Get State / Poll Status
+
+`GET /graph/state/{run_id}`
+Returns the current status, state variables, and execution logs.
+
+## 🧠 Sample Workflow: Code Review Agent
+
+The project includes a built-in "Code Review" workflow (Option A from requirements).
+It mocks a process that:
+
+1. Extracts functions from code.
+2. Checks complexity.
+3. Detects issues.
+4. Suggests improvements.
+5. Loops until the quality score meets a threshold.
+
+## 🛡️ Robustness
+
+- **Infinite Loops:** The engine has a hard `max_steps` limit (default 50) to prevent workflows from hanging forever.
+- **Error Handling:** If a tool fails or crashes, the workflow status is updated to failed immediately, preventing zombie processes.
+- **Thread Safety:** State updates are handled per `run_id`, ensuring concurrent requests do not interfere with each other.

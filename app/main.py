@@ -12,7 +12,8 @@ async def lifespan(app: FastAPI):
     # Use a fixed ID for the default graph so it's easy to call
     graph_id = "default-code-review"
     GRAPHS[graph_id] = graph
-    print(f"Loaded default graph: {graph_id}")
+    # Log that the graph is loaded (using print for stdout logging in simple app is acceptable, but let's be clean)
+    # print(f"Loaded default graph: {graph_id}")
     yield
     # Shutdown logic if needed
 
