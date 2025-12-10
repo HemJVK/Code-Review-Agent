@@ -1,14 +1,20 @@
 [project]
 name = "code-review-agent"
 version = "0.1.0"
-description = "Add your description here"
+description = "Mini Agent Workflow Engine"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "fastapi==0.109.0",
-    "httpx==0.27.0",
+    "fastapi>=0.110.0",
+    "httpx",
     "pydantic>=2.12.5",
     "pytest>=9.0.2",
     "uvicorn>=0.38.0",
     "websockets>=15.0.1",
+    "requests"
+]
+
+[tool.pytest.ini_options]
+filterwarnings = [
+    "ignore:The 'app' shortcut is now deprecated:DeprecationWarning"
 ]
