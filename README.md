@@ -1,125 +1,156 @@
 # Mini Agent Workflow Engine
 
-A lightweight, asynchronous backend engine for defining and executing agentic workflows. Built with **Python** and **FastAPI**.
+A simplified, lightweight backend engine for defining and executing agentic workflows using **Python** and **FastAPI**.
 
-This engine allows you to define workflows as graphs (Nodes & Edges), featuring shared state management, conditional branching, and looping capabilities. It is designed to be a simplified version of frameworks like LangGraph.
+Designed as a "Mini LangGraph" alternative, this engine provides a robust foundation for building agentic applications. It supports node-based execution, shared state management, conditional branching, looping, and tool integration, all running asynchronously to ensure high performance and responsiveness.
 
 ## 🚀 Features
 
-- **Graph-based Execution:** Define workflows using JSON configuration (Nodes, Edges, Conditions).
-- **State Management:** A shared state dictionary flows between nodes, allowing complex data passing.
-- **Control Flow:**
-  - **Branching:** Conditional logic (e.g., `if score < 80 then retry`).
-  - **Looping:** Cyclic graphs are supported with automatic "max steps" protection.
-- **Async & Non-blocking:** Workflows run in background tasks, keeping the API responsive.
-- **Concurrency:** Handles multiple simultaneous workflow runs without state collision.
-- **Observability:**
-  - Real-time status polling.
-  - WebSocket endpoint for live log streaming (optional).
+*   **Node-Edge Graph Architecture:** Define workflows via JSON configuration as nodes (functions) and edges (transitions).
+*   **State Management:** A shared state dictionary flows between nodes, allowing complex data passing and persistence throughout the workflow.
+*   **Conditional Branching:** Dynamically route execution based on state values (e.g., `if score < 80` then route to retry).
+*   **Looping & Cyclic Graphs:** Native support for iterative improvement loops with automatic "max steps" protection to prevent infinite loops.
+*   **Async & Non-blocking:** Powered by Python's `asyncio` and FastAPI's background tasks, allowing the API to handle multiple concurrent workflows without blocking.
+*   **Observability:**
+    *   **State Polling:** Check the status and current variable state of any run.
+    *   **WebSocket Logging:** Real-time streaming of execution logs.
+*   **Robustness:** Includes error handling for tool failures and thread-safe state updates.
 
 ## 📂 Project Structure
 
 ```text
 agent_engine/
 ├── app/
-│   ├── main.py           # FastAPI Entry point
-│   ├── api.py            # REST API Routes & WebSocket handlers
-│   ├── models.py         # Pydantic Models for API & State
-│   ├── state_store.py    # In-memory database (State & Logs)
-│   ├── log_manager.py    # WebSocket Log Manager
+│   ├── main.py                 # FastAPI entry point
+│   ├── api.py                  # API Route handlers & WebSocket logic
+│   ├── models.py               # Pydantic models (Graph, Node, Run definitions)
+│   ├── state_store.py          # In-memory database (State & Logs)
+│   ├── log_manager.py          # WebSocket log streaming logic
 │   ├── engine/
-│   │   ├── runner.py     # Core Workflow Execution Engine
-│   │   └── registry.py   # Tool/Node Function Registry
+│   │   ├── runner.py           # Core Async Engine logic (Graph Traversal)
+│   │   └── registry.py         # Decorator/Registry for tools
 │   └── workflows/
-│       └── code_review.py # Example: Code Review Agent Logic
-├── test_suite.py         # Automated integration tests
-├── requirements.txt      # Python dependencies
-└── README.md             # Project documentation
+│       └── code_review.py      # Tool functions for "Code Review" example
+├── test_suite.py               # Automated integration tests
+├── pyproject.toml              # Project configuration & dependencies
+├── uv.lock                     # Lockfile for reproducible builds
+└── README.md                   # Documentation
 ```
 
-## 🛠️ Installation & Run
+## 🛠️ Setup and Installation
 
-### Install Dependencies
+### Prerequisites
+*   Python 3.9+
+*   [uv](https://github.com/astral-sh/uv) (An extremely fast Python package installer and resolver)
 
-```bash
-pip install fastapi uvicorn requests websockets
-```
+### Installation
+This project uses `uv` for dependency management.
+
+1.  **Install uv** (if not already installed):
+    ```bash
+    curl -LsSf https://astral.sh/uv/install.sh | sh
+    ```
+
+2.  **Sync Dependencies**:
+    This will create a virtual environment and install all required packages defined in `pyproject.toml`.
+    ```bash
+    uv sync
+    ```
+
+## 🏃‍♂️ Running the Engine
 
 ### Start the Server
+Run the application using `uv run`. This ensures the command runs within the project's virtual environment.
 
 ```bash
-uvicorn app.main:app --reload
+uv run uvicorn app.main:app --reload
 ```
 
-The server will start at `http://127.0.0.1:8000`.
+*   **Base URL:** `http://127.0.0.1:8000`
+*   **Swagger UI (Docs):** `http://127.0.0.1:8000/docs`
 
-### Run the Test Suite
-Open a separate terminal and run:
+## 📖 Usage Guide
 
-```bash
-python test_suite.py
-```
+Since the database is in-memory and starts empty, you must **Create** a graph structure before you can **Run** it. The following example demonstrates setting up a "Code Review" agent.
 
-This will verify infinite loop protection, error handling, and concurrency.
+### 1. Define the Workflow (Create Graph)
+Register the graph structure by sending a request to `/graph/create`. This defines the nodes and the logic connecting them.
 
-## 📡 API Endpoints
-
-### 1. Create a Graph
-
-`POST /graph/create`
-Defines the structure of nodes and edges.
-
-**Body:**
+**Endpoint:** `POST /graph/create`
 
 ```json
 {
   "start_node": "extract",
   "nodes": [
     { "id": "extract", "function_name": "extract_functions" },
-    { "id": "analyze", "function_name": "check_complexity" }
+    { "id": "analyze", "function_name": "check_complexity" },
+    { "id": "review", "function_name": "detect_issues" },
+    { "id": "improve", "function_name": "suggest_improvements" }
   ],
   "edges": [
-    { "source": "extract", "target": "analyze" }
+    { "source": "extract", "target": "analyze" },
+    { "source": "analyze", "target": "review" },
+    { "source": "review", "target": "improve" },
+    { 
+      "source": "improve", 
+      "target": "extract", 
+      "condition": "state.get('quality_score', 0) < 80" 
+    }
   ]
 }
 ```
+> **Response:** Copy the `graph_id` returned (e.g., `550e84...`).
 
-**Returns:** `{ "graph_id": "..." }`
+### 2. Run the Workflow
+Execute the graph using the ID obtained above. This triggers a background task.
 
-### 2. Run a Workflow
-
-`POST /graph/run`
-Triggers the execution in the background.
-
-**Body:**
+**Endpoint:** `POST /graph/run`
 
 ```json
 {
-  "graph_id": "<YOUR_GRAPH_ID>",
-  "initial_state": { "code": "def hello(): pass" }
+  "graph_id": "<PASTE_GRAPH_ID_HERE>",
+  "initial_state": {
+    "code": "def hello():\n  print('world')\n  # TODO: refactor",
+    "quality_score": 0
+  }
 }
 ```
+> **Response:** Copy the `run_id` returned.
 
-**Returns:** `{ "run_id": "...", "status": "queued" }`
+### 3. Monitor Progress
+You can track the execution via standard HTTP polling or real-time WebSockets.
 
-### 3. Get State / Poll Status
+*   **Poll Status:** `GET /graph/state/{run_id}`
+    *   Returns status (`queued`, `running`, `completed`, `failed`), the final state dictionary, and execution logs.
+*   **Real-time Logs (WebSocket):** Connect via a WS client (like Postman or a custom frontend) to:
+    *   `ws://127.0.0.1:8000/ws/logs/{run_id}`
 
-`GET /graph/state/{run_id}`
-Returns the current status, state variables, and execution logs.
+## 🧩 Technical Details & Architecture
 
-## 🧠 Sample Workflow: Code Review Agent
+### Edge Configuration
+Edges control the flow between nodes. They support conditional logic evaluated at runtime.
+*   `source`: Current node ID.
+*   `target`: Next node ID.
+*   `condition`: A Python expression string (e.g., `state['score'] > 5`).
+    *   **Security:** Conditions are evaluated in a sandboxed environment (using `ast.literal_eval` or restricted `eval`), allowing access only to the `state` dictionary and blocking imports or filesystem access.
 
-The project includes a built-in "Code Review" workflow (Option A from requirements).
-It mocks a process that:
+### Safety Mechanisms
+*   **Infinite Loop Protection:** The engine enforces a `max_steps` limit (default: 50) per run. If a workflow loops (e.g., quality score never reaches 80) beyond this limit, the engine halts execution to prevent resource exhaustion.
+*   **Error Handling:** If a node function raises an exception, the workflow status updates to `failed` immediately, and the stack trace is logged to the run history.
+*   **Concurrency:** State updates are handled per `run_id`, ensuring that multiple requests running simultaneously do not interfere with each other's data.
 
-1. Extracts functions from code.
-2. Checks complexity.
-3. Detects issues.
-4. Suggests improvements.
-5. Loops until the quality score meets a threshold.
+## 🧪 Testing
 
-## 🛡️ Robustness
+The project includes a robust automated test suite (`test_suite.py`) to verify system integrity.
 
-- **Infinite Loops:** The engine has a hard `max_steps` limit (default 50) to prevent workflows from hanging forever.
-- **Error Handling:** If a tool fails or crashes, the workflow status is updated to failed immediately, preventing zombie processes.
-- **Thread Safety:** State updates are handled per `run_id`, ensuring concurrent requests do not interfere with each other.
+**The test suite verifies:**
+*   **Infinite Loop Protection:** Ensures the engine stops if conditions aren't met within the step limit.
+*   **Error Handling:** Verifies graceful failure if a tool crashes or is missing.
+*   **Conditional Branching:** Verifies logic properly skips or repeats nodes based on state values.
+*   **Concurrency:** Runs multiple workflows simultaneously to ensure thread safety.
+
+**To run the tests:**
+Ensure the server is running in one terminal, then open a new terminal and run:
+```bash
+uv run python test_suite.py
+```
