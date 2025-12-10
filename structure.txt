@@ -1,0 +1,19 @@
+agent_engine/
+├── app/
+│   ├── __init__.py
+│   ├── main.py                 # FastAPI entry point
+│   ├── api.py                  # API Route handlers
+│   ├── models.py               # Pydantic models for API and State
+│   ├── state_store.py          # Simple in-memory storage (simulating DB)
+│   ├── log_manager.py          # WebSocket log streaming logic
+│   ├── engine/
+│   │   ├── __init__.py
+│   │   ├── graph.py            # The core Graph/Workflow definition
+│   │   ├── runner.py           # The Async Engine that executes the graph
+│   │   └── registry.py         # Decorator/Registry for available tools/nodes
+│   └── workflows/
+│       ├── __init__.py
+│       └── code_review.py      # Implementation of Option A (The Mini-Agent)
+├── requirements.txt
+├── README.md
+└── run.sh
